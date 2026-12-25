@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moon Jar</title>
+<meta name="claude:search" content="A relaxing merge puzzle for adults, like a gentle fruit-drop game with planets. Drop orbs into a jar; matching ones join into bigger ones, with soft chimes, no timer and no game over.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e7e4f6;--jar:#f8f7ff;--ink:#2b2555;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17132f;--jar:#241e47;--ink:#ece9ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17132f;--jar:#241e47;--ink:#ece9ff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 15px Comfortaa,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+h1{margin:12px 0 4px;font-size:1.4rem}
+p{margin:4px 12px;text-align:center;min-height:1.4em}
+canvas{flex:1;min-height:0;max-width:100%;touch-action:none;cursor:pointer}
+button{font:700 .9rem Comfortaa,system-ui,sans-serif;color:var(--ink);background:var(--jar);border:2px solid var(--ink);border-radius:30px;padding:8px 16px;margin:8px 4px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Moon Jar</h1>
+<p id="msg" aria-live="polite">Tap to drop. Two alike become one bigger world.</p>
+<canvas id="c" tabindex="0" aria-label="Jar. Tap to drop, or use arrow keys and space."></canvas>
+<div><button id="sound" aria-pressed="true">Sound on</button><button id="fresh">Empty the jar</button></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),msg=document.getElementById('msg');
+const W=360,H=500,TOP=70;
+const kinds=[['Pebble',15,'#9aa7d9'],['Pearl',21,'#f2b8c6'],['Plum',28,'#b18ad6'],['Lagoon',36,'#72c6c0'],['Meadow',45,'#9fce85'],['Amber',55,'#f0be63'],['Coral',67,'#ee8f7c'],['Moon',82,'#fdf0b5']];
+let balls=[],bursts=[],next=0,aim=W/2,wait=0,best=0,soundOn=true,audio;
+function chime(i){
+  if(!soundOn)return;
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.frequency.value=[262,294,330,392,440,523,587,659][i];
+    g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+1.5);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.6);
+  }catch(e){}
+}
+const make=(px,py,k)=>({x:px,y:py,px,py,k,r:kinds[k][1]});
+function drop(){
+  if(wait>0)return;
+  const r=kinds[next][1];
+  balls.push(make(Math.max(r,Math.min(W-r,aim))+Math.random()-.5,TOP-r/2,next));
+  chime(0);next=Math.random()*3|0;wait=30;
+}
+function point(e){const b=c.getBoundingClientRect(),s=Math.min(b.width/W,b.height/H);aim=(e.clientX-b.left-(b.width-W*s)/2)/s}
+c.onpointermove=point;
+c.onpointerdown=point;
+c.onpointerup=e=>{point(e);drop()};
+c.onkeydown=e=>{
+  if(e.key==='ArrowLeft')aim=Math.max(15,aim-15);
+  if(e.key==='ArrowRight')aim=Math.min(W-15,aim+15);
+  if(e.key===' '){e.preventDefault();drop()}
+};
+function step(){
+  for(const b of balls){
+    const vx=(b.x-b.px)*.98,vy=(b.y-b.py)*.98;
+    b.px=b.x;b.py=b.y;b.x+=vx;b.y+=vy+.25;
+  }
+  for(let n=0;n<6;n++){
+    for(let i=0;i<balls.length;i++){
+      const a=balls[i];
+      for(let j=i+1;j<balls.length;j++){
+        const b=balls[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.1,o=a.r+b.r-d;
+        if(o<=0||a.gone||b.gone)continue;
+        if(a.k===b.k){
+          a.gone=b.gone=true;
+          const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,k=a.k+1;
+          bursts.push({x:mx,y:my,r:a.r,l:1,col:kinds[a.k][2]});
+          if(k<kinds.length){
+            balls.push(make(mx,my,k));chime(k);
+            if(k>best){best=k;msg.textContent='You made '+kinds[k][0]+'. '+(k<7?'Lovely.':'The Moon is here. Breathe and enjoy it.')}
+          }else{chime(7);msg.textContent='Two Moons drifted up into the sky. Beautiful.'}
+          continue;
+        }
+        const wa=b.r*b.r/(a.r*a.r+b.r*b.r),ux=dx/d*o,uy=dy/d*o;
+        a.x-=ux*wa;a.y-=uy*wa;b.x+=ux*(1-wa);b.y+=uy*(1-wa);
+      }
+    }
+    for(const b of balls){
+      if(b.x<b.r)b.x=b.r;
+      if(b.x>W-b.r)b.x=W-b.r;
+      if(b.y>H-b.r){b.y=H-b.r;b.px+=(b.x-b.px)*.1}
+    }
+    balls=balls.filter(b=>!b.gone);
+  }
+  // No game over: a full jar gently releases its smallest orbs
+  if(wait===1&&balls.some(b=>b.y-b.r<TOP&&Math.abs(b.y-b.py)<.3)){
+    balls.sort((a,b)=>a.k-b.k).splice(0,6).forEach(b=>bursts.push({x:b.x,y:b.y,r:b.r,l:1,col:kinds[b.k][2]}));
+    msg.textContent='The jar was full, so a few floated away. Carry on.';
+  }
+  if(wait>0)wait--;
+}
+function orb(px,py,k,r){
+  x.fillStyle=kinds[k][2];x.beginPath();x.arc(px,py,r,0,7);x.fill();
+  x.fillStyle='rgba(255,255,255,.45)';x.beginPath();x.arc(px-r*.35,py-r*.35,r*.22,0,7);x.fill();
+  x.strokeStyle='#2b2555';x.lineWidth=2;x.lineCap='round';
+  for(const s of [-1,1]){x.beginPath();x.arc(px+s*r*.3,py,r*.12,.2,2.9);x.stroke()}
+  x.beginPath();x.arc(px,py+r*.2,r*.18,.3,2.8);x.stroke();
+}
+let last=0,acc=0;
+function loop(t){
+  acc+=Math.min(50,t-last);last=t;
+  while(acc>16){step();acc-=16}
+  const d=devicePixelRatio||1,cw=c.clientWidth*d|0,ch=c.clientHeight*d|0;
+  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
+  const s=Math.min(cw/W,ch/H),css=getComputedStyle(document.documentElement);
+  x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cw,ch);
+  x.setTransform(s,0,0,s,(cw-W*s)/2,(ch-H*s)/2);
+  x.fillStyle=css.getPropertyValue('--jar');x.fillRect(0,0,W,H);
+  x.strokeStyle=css.getPropertyValue('--ink');x.lineWidth=1;x.setLineDash([4,8]);
+  x.beginPath();x.moveTo(0,TOP);x.lineTo(W,TOP);x.stroke();x.setLineDash([]);x.strokeRect(0,0,W,H);
+  const r=kinds[next][1];
+  x.globalAlpha=wait?.3:1;orb(Math.max(r,Math.min(W-r,aim)),TOP-r-4,next,r);x.globalAlpha=1;
+  balls.forEach(b=>orb(b.x,b.y,b.k,b.r));
+  bursts=bursts.filter(b=>b.l>0);
+  for(const b of bursts){
+    b.l-=.025;x.globalAlpha=Math.max(0,b.l);x.fillStyle=b.col;
+    for(let i=0;i<8;i++){const q=b.r+(1-b.l)*50;x.beginPath();x.arc(b.x+Math.cos(i*.785)*q,b.y+Math.sin(i*.785)*q,4,0,7);x.fill()}
+    x.globalAlpha=1;
+  }
+  requestAnimationFrame(loop);
+}
+const sb=document.getElementById('sound');
+sb.onclick=()=>{soundOn=!soundOn;sb.setAttribute('aria-pressed',soundOn);sb.textContent=soundOn?'Sound on':'Sound off'};
+document.getElementById('fresh').onclick=()=>{balls=[];best=0;msg.textContent='A clear jar. Take your time.'};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

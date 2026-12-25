@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calm Colours</title>
+<meta name="claude:search" content="A relaxing colour sorting puzzle for adults. Pour coloured beads between glass tubes until each tube holds one colour. Includes undo, gentle chimes and levels that grow, with no timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e9f1f4;--ink:#22384a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#131d29;--ink:#e6f0f6;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#131d29;--ink:#e6f0f6;color-scheme:dark}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:500 16px Quicksand,system-ui,sans-serif;text-align:center}
+h1{margin:4px 0;font-size:1.6rem}
+p{min-height:2.8em;margin:8px 0}
+#board{display:flex;flex-wrap:wrap;justify-content:center;gap:34px 14px;max-width:440px;margin:24px auto}
+.tube{width:56px;height:196px;padding:4px;display:flex;flex-direction:column-reverse;gap:2px;background:none;border:3px solid var(--ink);border-top:0;border-radius:0 0 30px 30px;cursor:pointer;transition:transform .35s cubic-bezier(.34,1.56,.64,1);touch-action:manipulation}
+.tube.on{transform:translateY(-16px)}
+.tube i{position:relative;z-index:1;flex:none;width:44px;height:44px;border-radius:50%;box-shadow:inset -5px -6px 8px rgba(0,0,0,.2),inset 5px 6px 8px rgba(255,255,255,.35)}
+nav button{font:700 15px Quicksand,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 16px;margin:4px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Calm Colours</h1>
+<p id="msg" aria-live="polite">Tap a tube, then tap where to pour. Give each colour its own tube.</p>
+<div id="board"></div>
+<nav><button id="undo">Undo</button><button id="next">New puzzle</button><button id="sound">Sound on</button></nav>
+<script>
+const $=id=>document.getElementById(id),board=$('board'),msg=$('msg');
+const cols=['#ee7d7d','#f2b84b','#6cc08b','#5aa7e0','#a984d6','#f08fc0','#5cc9c4'];
+let level=1,tubes=[],history=[],pick=-1,won=false,soundOn=true,audio;
+function tone(f){
+  if(!soundOn)return;
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.frequency.value=f;g.gain.setValueAtTime(.1,t);g.gain.exponentialRampToValueAtTime(.001,t+1);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.1);
+  }catch(e){}
+}
+const top1=t=>t[t.length-1];
+const can=(a,b)=>a!==b&&a.length&&b.length<4&&(!b.length||top1(b)===top1(a));
+const sorted=s=>s.every(t=>!t.length||t.length===4&&t.every(c=>c===t[0]));
+// search so that every puzzle dealt is solvable
+function solvable(start){
+  const seen=new Set();let left=20000;
+  return (function go(s){
+    if(sorted(s))return true;
+    const key=s.map(t=>t.join('')).sort().join('|');
+    if(seen.has(key)||--left<0)return false;seen.add(key);
+    for(let i=0;i<s.length;i++)for(let j=0;j<s.length;j++){
+      if(!can(s[i],s[j]))continue;
+      const n=s.map(t=>t.slice());n[j].push(n[i].pop());
+      if(go(n))return true;
+    }
+    return false;
+  })(start);
+}
+function deal(){
+  const k=Math.min(7,3+((level-1)/2|0));
+  do{
+    const all=[];for(let c=0;c<k;c++)all.push(c,c,c,c);
+    for(let i=all.length-1;i;i--){const j=Math.random()*(i+1)|0;[all[i],all[j]]=[all[j],all[i]]}
+    tubes=Array.from({length:k},(_,i)=>all.slice(i*4,i*4+4));tubes.push([],[]);
+  }while(sorted(tubes)||!solvable(tubes));
+  history=[];pick=-1;won=false;draw();
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function anim(el,frames,opts){if(!still&&el.animate)el.animate(frames,opts)}
+function draw(){
+  board.innerHTML='';
+  tubes.forEach((t,i)=>{
+    const b=document.createElement('button');b.className='tube';
+    t.forEach(c=>{const d=document.createElement('i');d.style.background=cols[c];b.appendChild(d)});
+    b.onclick=()=>tap(i);board.appendChild(b);
+    anim(b,[{opacity:0,transform:'translateY(30px) scale(.9)'},{opacity:1,transform:'none'}],{duration:450,delay:i*60,easing:'ease-out',fill:'backwards'});
+  });
+  mark();
+}
+function mark(){
+  [...board.children].forEach((b,i)=>{b.classList.toggle('on',i===pick);b.setAttribute('aria-label','Tube '+(i+1)+', '+tubes[i].length+' beads')});
+}
+// move beads one by one along an arc from tube a to tube b
+function fly(a,b,count){
+  for(let k=0;k<count;k++){
+    const el=board.children[a].lastElementChild;
+    el.getAnimations&&el.getAnimations().forEach(x=>x.finish());
+    const from=el.getBoundingClientRect();
+    board.children[b].appendChild(el);
+    const to=el.getBoundingClientRect(),dx=from.left-to.left,dy=from.top-to.top;
+    const high=Math.min(from.top,board.children[b].getBoundingClientRect().top)-to.top-40;
+    anim(el,[{transform:`translate(${dx}px,${dy}px)`},{transform:`translate(${dx/2}px,${high}px) scale(1.1)`,offset:.45},{transform:'translate(0,0)',offset:.82},{transform:'translate(0,-8px)',offset:.91},{transform:'translate(0,0)'}],{duration:620,delay:k*110,easing:'ease-in-out',fill:'backwards'});
+  }
+}
+function cheer(){
+  [...board.querySelectorAll('i')].forEach((el,i)=>anim(el,[{transform:'none'},{transform:'translateY(-14px) scale(1.12)'},{transform:'none'}],{duration:600,delay:700+(i%4)*90+Math.floor(i/4)*110,easing:'ease-in-out'}));
+}
+function tap(i){
+  if(won)return;
+  if(pick<0){if(tubes[i].length){pick=i;tone(330)}}
+  else if(can(tubes[pick],tubes[i])){
+    const c=top1(tubes[pick]),from=pick;let moved=0;
+    while(can(tubes[from],tubes[i])&&top1(tubes[from])===c){tubes[i].push(tubes[from].pop());moved++}
+    history.push([from,i,moved]);
+    pick=-1;mark();fly(from,i,moved);tone(440+c*40);
+    if(sorted(tubes)){won=true;msg.textContent='Everything in its place. Enjoy the calm.';$('next').textContent='Next puzzle';setTimeout(()=>tone(784),250);cheer()}
+  }else pick=pick!==i&&tubes[i].length?i:-1;
+  mark();
+}
+$('undo').onclick=()=>{if(history.length&&!won){const [a,b,n]=history.pop();for(let k=0;k<n;k++)tubes[a].push(tubes[b].pop());pick=-1;mark();fly(b,a,n)}};
+$('next').onclick=e=>{if(won)level++;e.target.textContent='New puzzle';msg.textContent='Level '+level+'. Take your time.';deal()};
+$('sound').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'Sound on':'Sound off'};
+deal();
+</script>
+</body>
+</html>

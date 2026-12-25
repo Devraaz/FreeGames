@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Koi Friends</title>
+<meta name="claude:search" content="A relaxing animated koi pond for adults. Tap the water to feed shaded koi that glide among lily pads over shimmering light, and fade between day and a firefly night. No way to lose, no timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e6f2ef;--ink:#12363a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#081a1f;--ink:#e2f3ef;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#081a1f;--ink:#e2f3ef;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 15px "Zen Maru Gothic",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:12px;min-height:1.5em;transition:opacity .4s}
+canvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:pointer;animation:in 1.8s ease-out}
+@keyframes in{from{opacity:0;transform:scale(1.08)}}
+button{margin:10px auto;font:700 15px "Zen Maru Gothic",system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 20px;cursor:pointer}
+</style>
+</head>
+<body>
+<p id="msg" aria-live="polite">Tap the water to offer some food.</p>
+<canvas id="c" tabindex="0" aria-label="Koi pond. Tap or press space to drop food."></canvas>
+<button id="night">Bring the evening</button>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),msg=document.getElementById('msg');
+const looks=[['#f6f1e6','#e4512a'],['#ee7b25','#fff1d8'],['#f4f0e8','#20222a'],['#f3bd43','#fbe9ad'],['#d6412a','#1d1e26'],['#dce7ee','#6f8fb0']];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let W=0,H=0,fish=[],food=[],rings=[],pads=[],flies=[],fed=0,night=0,goalNight=0,audio;
+const light=document.createElement('canvas'),lx=light.getContext('2d');light.width=90;light.height=130;
+const img=lx.createImageData(90,130);
+function say(s){msg.style.opacity=0;setTimeout(()=>{msg.textContent=s;msg.style.opacity=1},300)}
+function newFish(i,px,py){
+  return{a:Math.atan2(H/2-py,W/2-px),v:1,size:rnd(1,1.3),phase:rnd(0,9),swing:0,look:looks[i%looks.length],spots:[[rnd(1,3),rnd(-5,5),rnd(8,12)],[rnd(5,7),rnd(-6,6),rnd(7,11)],[rnd(9,11),rnd(-3,3),rnd(5,8)]],body:Array.from({length:16},()=>[px,py])};
+}
+function plop(f){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.frequency.setValueAtTime(f*1.5,t);o.frequency.exponentialRampToValueAtTime(f,t+.1);
+    g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.3);
+  }catch(e){}
+}
+const ring=(x,y,max,delay=0)=>rings.push({x,y,r:-delay,max});
+function feed(px,py){
+  for(let i=0;i<3;i++)food.push({x:px+rnd(-16,16),y:py+rnd(-16,16),drop:1+i*.3});
+  if(food.length>30)food.splice(0,food.length-30);
+  [0,14,28].forEach(d=>ring(px,py,70,d));plop(262);
+}
+c.onpointerdown=e=>{const r=c.getBoundingClientRect();feed(e.clientX-r.left,e.clientY-r.top)};
+c.onkeydown=e=>{if(e.key===' '){e.preventDefault();feed(rnd(40,W-40),rnd(40,H-40))}};
+document.getElementById('night').onclick=e=>{goalNight=1-goalNight;e.target.textContent=goalNight?'Bring the morning':'Bring the evening'};
+function swim(f){
+  const [hx,hy]=f.body[0];
+  let goal=null,best=1e9;
+  for(const p of food){const d=Math.hypot(p.x-hx,p.y-hy);if(p.drop<=0&&d<best){best=d;goal=p}}
+  if(!goal&&(hx<60||hx>W-60||hy<60||hy>H-60))goal={x:W/2,y:H/2};
+  f.v+=((best<1e9?2.3:.9)-f.v)*.025;
+  f.swing+=.06+f.v*.07;
+  let turn=Math.sin(f.swing*.12+f.phase)*.01;
+  if(goal){const d=Math.atan2(goal.y-hy,goal.x-hx)-f.a;turn=Math.max(-.045,Math.min(.045,Math.atan2(Math.sin(d),Math.cos(d))))}
+  f.a+=turn;
+  const wag=f.a+Math.sin(f.swing)*.22;
+  f.body[0]=[hx+Math.cos(wag)*f.v,hy+Math.sin(wag)*f.v];
+  for(let i=1;i<16;i++){
+    const [ax,ay]=f.body[i-1],[bx,by]=f.body[i],d=Math.hypot(bx-ax,by-ay)||1,g=5*f.size;
+    f.body[i]=[ax+(bx-ax)/d*g,ay+(by-ay)/d*g];
+  }
+  if(best<14*f.size){
+    food.splice(food.indexOf(goal),1);fed++;f.size=Math.min(1.8,f.size+.02);
+    ring(goal.x,goal.y,45);plop([392,440,523,587][fed%4]);
+    if(fed%10===0&&fish.length<10){fish.push(newFish(fish.length,-60,rnd(0,H)));say('A new friend is swimming in.')}
+    else say(fed+(fed===1?' treat':' treats')+' shared with '+fish.length+' koi.');
+  }
+}
+const oval=(px,py,rx,ry,a,col)=>{x.fillStyle=col;x.beginPath();x.ellipse(px,py,rx,ry,a,0,7);x.fill()};
+const widths=[6,10,12,13,13,12.5,11.5,10,8.5,7,5.5,4.2,3,2.4,2,1];
+function fin(px,py,a,len,wid,col){
+  x.save();x.translate(px,py);x.rotate(a);x.globalAlpha=.7;x.fillStyle=col;
+  x.beginPath();x.moveTo(0,0);x.quadraticCurveTo(len*.5,-wid,len,-wid*.5);x.quadraticCurveTo(len*.75,0,len,wid*.5);x.quadraticCurveTo(len*.5,wid,0,0);x.fill();x.restore();
+}
+function paint(f,shadow){
+  const s=f.size,b=f.body,n=i=>{const a=b[Math.max(0,i-1)],z=b[Math.min(15,i+1)];return Math.atan2(a[1]-z[1],a[0]-z[0])};
+  const side=d=>b.map((p,i)=>{const a=n(i)+d*1.5708,w=widths[i]*s;return[p[0]+Math.cos(a)*w,p[1]+Math.sin(a)*w]});
+  const pts=side(1).concat(side(-1).reverse()),col=shadow||f.look[0],flap=Math.sin(f.swing*.7)*.25;
+  fin(...b[14],n(14)+3.14+Math.sin(f.swing-2)*.35,27*s,13*s,col);
+  for(const d of [-1,1]){fin(...b[4],n(4)+d*(2+flap),21*s,9*s,col);fin(...b[9],n(9)+d*(2.5-flap),12*s,5*s,col)}
+  x.beginPath();
+  for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];x.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2)}
+  x.fillStyle=col;x.fill();
+  if(shadow)return;
+  x.save();x.clip();
+  for(const [i,off,r] of f.spots){const k=Math.round(i),a=n(k)+1.57;oval(b[k][0]+Math.cos(a)*off*s,b[k][1]+Math.sin(a)*off*s,r*s*1.3,r*s,n(k),f.look[1])}
+  x.strokeStyle='rgba(40,20,10,.28)';x.lineWidth=7*s;x.stroke();
+  x.lineCap=x.lineJoin='round';x.strokeStyle='rgba(255,255,255,.22)';
+  for(const w of [11,5]){x.lineWidth=w*s;x.beginPath();b.slice(1,12).forEach(p=>x.lineTo(...p));x.stroke()}
+  x.restore();
+  const a=n(0),[hx,hy]=b[0];
+  for(const d of [-1,1]){
+    x.strokeStyle=f.look[0];x.lineWidth=1.3;x.beginPath();x.moveTo(hx+Math.cos(a)*5*s,hy+Math.sin(a)*5*s);x.quadraticCurveTo(hx+Math.cos(a+d*.3)*14*s,hy+Math.sin(a+d*.3)*14*s,hx+Math.cos(a+d*.9)*13*s,hy+Math.sin(a+d*.9)*13*s);x.stroke();
+    const ex=hx+Math.cos(a+d*1.25)*5.5*s,ey=hy+Math.sin(a+d*1.25)*5.5*s;
+    oval(ex,ey,2.2*s,2.2*s,0,'#101015');oval(ex-.6,ey-.6,.7*s,.7*s,0,'#fff');
+  }
+}
+function caustics(t){
+  const d=img.data;
+  for(let j=0,k=0;j<130;j++)for(let i=0;i<90;i++,k+=4){
+    const u=i*.16+Math.sin(j*.11+t)*1.3,v=j*.16+Math.cos(i*.13-t*.8)*1.3;
+    const q=1-Math.abs(Math.sin(u+t*.3)+Math.sin(v-t*.4)+Math.sin((u+v)*.7))/3;
+    d[k]=190;d[k+1]=255;d[k+2]=235;d[k+3]=q**6*75;
+  }
+  lx.putImageData(img,0,0);x.drawImage(light,0,0,W,H);
+}
+function pad(p,t){
+  const px=p.x+Math.sin(t*.4+p.p)*6,py=p.y+Math.cos(t*.3+p.p)*5,a=p.p+Math.sin(t*.2+p.p)*.15;
+  x.fillStyle='rgba(0,20,25,.25)';x.beginPath();x.arc(px+12,py+17,p.r,0,7);x.fill();
+  const g=x.createRadialGradient(px,py,2,px,py,p.r);g.addColorStop(0,'#7db460');g.addColorStop(1,'#2f6b40');
+  x.fillStyle=g;x.beginPath();x.moveTo(px,py);x.arc(px,py,p.r,a+.35,a+6.1);x.fill();
+  x.strokeStyle='rgba(220,245,190,.25)';x.lineWidth=1;
+  for(let i=1;i<8;i++){x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a+i*.8)*p.r*.85,py+Math.sin(a+i*.8)*p.r*.85);x.stroke()}
+  if(p.flower)for(const [m,l,col] of [[9,.55,'#ee9bb8'],[7,.4,'#ffd7e4']])for(let i=0;i<m;i++){const q=a+i*6.283/m,L=p.r*l*(1+Math.sin(t+p.p)*.05);oval(px+Math.cos(q)*L/2,py+Math.sin(q)*L/2,L/2,L/6,q,col)}
+  if(p.flower)oval(px,py,5,5,0,'#f6c54a');
+}
+let last=0,acc=0;
+function loop(ms){
+  acc+=Math.min(50,ms-last);last=ms;const t=ms/1000;
+  while(acc>16){
+    fish.forEach(swim);rings.forEach(r=>r.r+=.8);food.forEach(p=>{if(p.drop>0){p.drop-=.045;if(p.drop<=0)ring(p.x,p.y,24)}});
+    night+=(goalNight-night)*.012;acc-=16;
+  }
+  const g=x.createRadialGradient(W*.4,H*.3,0,W/2,H/2,Math.max(W,H)*.8);g.addColorStop(0,'#39938a');g.addColorStop(1,'#0b2f40');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  caustics(t);
+  for(const f of fish){x.save();x.translate(18,26);x.globalAlpha=.6;paint(f,'rgba(0,20,28,.35)');x.restore()}
+  fish.forEach(f=>paint(f));
+  food.forEach(p=>p.drop<1&&oval(p.x,p.y-Math.max(0,p.drop)*60,3.5,3.5,0,'#e8bd74'));
+  rings=rings.filter(r=>r.r<r.max);x.lineWidth=1.6;
+  for(const r of rings)if(r.r>0){x.strokeStyle='rgba(225,255,250,'+(1-r.r/r.max)*.6+')';x.beginPath();x.arc(r.x,r.y,r.r,0,7);x.stroke()}
+  pads.forEach(p=>pad(p,t));
+  x.fillStyle='rgba(8,12,48,'+night*.55+')';x.fillRect(0,0,W,H);
+  if(night>.02){
+    x.globalCompositeOperation='lighter';
+    const mx=W*.78,my=H*.14;
+    for(const [r,al] of [[70,.08],[34,.15],[18,.75]])oval(mx,my,r,r*(1+Math.sin(t*2)*.03),0,'rgba(210,225,255,'+al*night+')');
+    for(const f of flies){const fx=f.x*W+Math.sin(t*.5+f.p)*30,fy=f.y*H+Math.cos(t*.7+f.p)*25,a=night*(.5+.5*Math.sin(t*2+f.p));
+      oval(fx,fy,9,9,0,'rgba(255,215,90,'+a*.18+')');oval(fx,fy,2,2,0,'rgba(255,240,170,'+a+')')}
+    x.globalCompositeOperation='source-over';
+  }
+  requestAnimationFrame(loop);
+}
+new ResizeObserver(()=>{
+  const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  pads=[[.1,.1,46,1],[.24,.04,30,0],[.92,.86,52,1],[.78,.95,34,0],[.04,.72,28,0]].map(([a,b,r,fl],i)=>({x:a*W,y:b*H,r,flower:fl,p:i*1.7}));
+  if(!fish.length){for(let i=0;i<5;i++)fish.push(newFish(i,rnd(60,W-60),rnd(60,H-60)));for(let i=0;i<22;i++)flies.push({x:Math.random(),y:Math.random(),p:rnd(0,9)})}
+}).observe(c);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Star Trails</title>
+<meta name="claude:search" content="A calming one-line puzzle game for adults. Hop from star to star to trace every line of a constellation exactly once. Twinkling night sky, soft chimes, undo, endless levels and no timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eceefa;--ink:#1f2450;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0e22;--ink:#e9ecff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b0e22;--ink:#e9ecff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px Quicksand,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:14px;min-height:2.6em}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
+canvas{width:min(96cqw,96cqh);aspect-ratio:1;border-radius:24px;touch-action:none;cursor:pointer}
+nav{padding:12px}
+button{font:700 15px Quicksand,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 18px;margin:0 4px;cursor:pointer}
+#help{margin-top:8px}
+dialog{box-sizing:border-box;width:min(92vw,420px);max-height:85vh;overflow:auto;border:2px solid var(--ink);border-radius:22px;background:var(--bg);color:var(--ink);text-align:left;padding:18px}
+dialog::backdrop{background:rgba(5,8,25,.65)}
+dialog h2{margin:0;text-align:center}
+dialog p{min-height:0;margin:12px 0}
+dialog li{margin:6px 0}
+dialog form{text-align:center}
+</style>
+</head>
+<body>
+<p id="msg" aria-live="polite">Tap a star to begin, then hop along the lines. Use each line once.</p>
+<main><canvas id="c" width="600" height="600" aria-label="Constellation puzzle"></canvas></main>
+<nav><button id="undo">Undo</button><button id="again">Restart</button><button id="skip">New sky</button><button id="help">How to play</button></nav>
+<dialog id="rules">
+<h2>How to play</h2>
+<p><b>Goal:</b> light every line in the constellation, using each line exactly once.</p>
+<ol>
+<li>Tap any star that has a line to begin. Your star turns yellow, with a ring around it.</li>
+<li>Tap a star joined to it by an unlit line, and that line lights up.</li>
+<li>Keep hopping. You can visit a star again, but you can’t reuse a line or jump between stars that aren’t joined.</li>
+<li>When all the lines glow, you win. Tap <b>Next sky</b> for a new one.</li>
+</ol>
+<p><b>Undo</b> takes back a move. <b>Restart</b> clears the puzzle. <b>New sky</b> gives a different puzzle at the same level.</p>
+<p><b>Tip:</b> count the lines at each star. If two stars have an odd number, start at one and you’ll finish at the other. If all are even, start anywhere.</p>
+<form method="dialog"><button>Got it</button></form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d'),msg=$('msg');
+let level=1,pts=[],edges=[],path=[],won=0,audio;
+const dust=Array.from({length:90},()=>[Math.random()*600,Math.random()*600,Math.random()*7]);
+const key=(a,b)=>Math.min(a,b)+'-'+Math.max(a,b);
+function note(f,d=0){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+d;
+    o.frequency.value=f;g.gain.setValueAtTime(.001,audio.currentTime);g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+1.3);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.4);
+  }catch(e){}
+}
+// edges come from one continuous walk, so a solution always exists
+function build(){
+  const n=Math.min(9,5+((level-1)/2|0)),turn=Math.random()*6;
+  pts=Array.from({length:n},(_,i)=>{const a=turn+i*6.283/n,r=i%3===2?110:235;return{x:300+Math.cos(a)*r,y:300+Math.sin(a)*r}});
+  const used=new Set(),want=n+2+Math.min(5,level/2|0);
+  let at=0;edges=[];
+  while(edges.length<want){
+    const open=pts.map((_,i)=>i).filter(i=>i!==at&&!used.has(key(at,i)));
+    if(!open.length)break;
+    const to=open[Math.random()*open.length|0];used.add(key(at,to));edges.push([at,to]);at=to;
+  }
+  path=[];won=0;
+}
+const walked=()=>new Set(path.slice(1).map((p,i)=>key(path[i],p)));
+c.onpointerdown=e=>{
+  if(won)return;
+  const r=c.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*600,py=(e.clientY-r.top)/r.height*600;
+  const i=pts.findIndex(p=>Math.hypot(p.x-px,p.y-py)<48);
+  if(i<0||!edges.some(([a,b])=>a===i||b===i))return;
+  if(path.length){
+    const k=key(path[path.length-1],i),set=walked();
+    if(!edges.some(([a,b])=>key(a,b)===k)||set.has(k)){msg.textContent='Pick a star joined by an unlit line.';return}
+  }
+  path.push(i);note(300+path.length*35);
+  const lit=walked();
+  if(lit.size===edges.length){
+    won=performance.now();msg.textContent='Constellation complete. Rest your eyes on it a moment.';
+    [523,659,784,1047].forEach((f,j)=>note(f,j*.18));$('skip').textContent='Next sky';
+  }else{
+    const stuck=!edges.some(([a,b])=>(a===i||b===i)&&!lit.has(key(a,b)));
+    msg.textContent=stuck?'This path ends here. Undo, or try another starting star.':(edges.length-lit.size)+' lines still to light.';
+  }
+};
+$('undo').onclick=()=>{if(!won)path.pop()};
+$('again').onclick=()=>{path=[];won=0;msg.textContent='Choose a starting star.'};
+$('skip').onclick=e=>{if(won)level++;e.target.textContent='New sky';build();msg.textContent='Sky '+level+'. No hurry.'};
+function line(a,b,col,w){x.strokeStyle=col;x.lineWidth=w;x.beginPath();x.moveTo(pts[a].x,pts[a].y);x.lineTo(pts[b].x,pts[b].y);x.stroke()}
+function dot(px,py,r,col){x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+function loop(t){
+  const g=x.createLinearGradient(0,0,0,600);g.addColorStop(0,'#090d28');g.addColorStop(1,'#2d2a5e');x.fillStyle=g;x.fillRect(0,0,600,600);
+  dust.forEach(([a,b,p])=>dot(a,b,1.3,'rgba(255,255,255,'+(.3+.25*Math.sin(t/700+p))+')'));
+  x.lineCap='round';
+  edges.forEach(([a,b])=>line(a,b,'rgba(160,170,230,.4)',4));
+  x.shadowColor='#ffe08a';x.shadowBlur=won?18+Math.sin(t/300)*10:12;
+  path.slice(1).forEach((p,i)=>line(path[i],p,'#ffe08a',6));
+  pts.forEach((p,i)=>{
+    if(!edges.some(e=>e.includes(i)))return;
+    const here=path[path.length-1]===i,r=14+Math.sin(t/400+i)*2+(here?7:0);
+    dot(p.x,p.y,r,here?'#ffe08a':'#fff');
+    if(here){x.strokeStyle='#ffe08a';x.lineWidth=2;x.beginPath();x.arc(p.x,p.y,r+10+Math.sin(t/250)*4,0,7);x.stroke()}
+  });
+  if(won&&t-won<1800){const q=(t-won)/1800;pts.forEach(p=>{x.strokeStyle='rgba(255,224,138,'+(1-q)+')';x.lineWidth=3;x.beginPath();x.arc(p.x,p.y,15+q*80,0,7);x.stroke()})}
+  x.shadowBlur=0;
+  requestAnimationFrame(loop);
+}
+$('help').onclick=()=>$('rules').showModal();
+build();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Read My Mind</title>
+<meta name="claude:search" content="A romantic two-player game for couples on one phone, with secret guesses, who is more likely to questions and sweet challenges. Floating hearts and a shared score.">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+ :root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+ html{min-height:100%;background:#3b0d2e}
+ body{margin:0;min-height:100%;font:500 clamp(16px,4.3vw,18px) Quicksand,system-ui,sans-serif;color:#fff4f7;background:radial-gradient(circle at 50% 0,#a8325f,#3b0d2e 70%) fixed;display:flex;justify-content:center;align-items:flex-start;overflow-x:hidden}
+ main{position:relative;z-index:1;width:100%;max-width:440px;margin:auto;padding:16px;box-sizing:border-box;text-align:center}
+ .card{background:#ffffff14;border:1px solid #ffc2d455;border-radius:28px;padding:22px 18px;backdrop-filter:blur(8px);box-shadow:0 20px 50px #0005;animation:in .45s ease}
+ @keyframes in{from{opacity:0;transform:translateY(18px) scale(.97)}}
+ h1{font:700 clamp(2.2rem,11vw,3rem) 'Dancing Script',cursive;color:#ffc2d4;margin:6px 0;line-height:1.1}
+ h2{font-size:1.25em;margin:14px 0}
+ button,input{font:700 1em Quicksand,system-ui,sans-serif;width:100%;box-sizing:border-box;min-height:52px;margin:6px 0;padding:12px 16px;border-radius:26px;border:2px solid #ff9db8;background:#3b0d2e88;color:#fff;text-align:center}
+ button{cursor:pointer;transition:transform .12s}
+ button:active{transform:scale(.96)}
+ button.go{background:linear-gradient(90deg,#ff5c8a,#ffa06b);border:0;box-shadow:0 8px 24px #ff5c8a66}
+ input::placeholder{color:#ffd9e3}
+ .big{font-size:4.2rem;animation:beat 1.2s infinite}
+ @keyframes beat{15%{transform:scale(1.15)}30%{transform:scale(1)}}
+ .bar{height:8px;border-radius:8px;background:#fff2;margin:0 8px 14px;overflow:hidden}
+ .bar i{display:block;height:100%;background:linear-gradient(90deg,#ff5c8a,#ffd36b)}
+ .heart{position:fixed;bottom:-40px;animation:up linear infinite;color:#ff9db8;opacity:.35;pointer-events:none}
+ @keyframes up{to{transform:translateY(-115vh) rotate(40deg)}}
+ @media(prefers-reduced-motion:reduce){*{animation:none!important}.heart{display:none}}
+</style>
+</head>
+<body>
+<main id="m"></main>
+<script>
+const G=`My ideal date night|Cooking at home|Fancy dinner|Long drive|Movie in bed
+When I’m upset I want|A hug|Some space|To talk|Food
+My dream holiday|Mountains|Beach|Big city|Quiet village
+I feel most loved when you|Say sweet things|Help me out|Give me time|Surprise me
+My weakness|Sweets|My phone|Sleep|Shopping
+My perfect Sunday|Sleeping in|Going out|Binge watching|Getting things done
+If we won a lottery, first I’d|Buy a house|Travel|Save it|Treat family
+In an argument I|Go quiet|Explain everything|Joke|Say sorry first
+The gift I’d love|Handmade|A gadget|An experience|Jewellery or a watch
+My comfort food|Spicy|Sweet|Home cooking|Street food
+I’m secretly best at|Cooking|Singing|Fixing things|Winning arguments
+What scares me more|Insects|Heights|Public speaking|The dark
+I notice first in people|Eyes|Smile|Voice|Manners
+My favourite season|Summer|Monsoon|Autumn|Winter
+My morning mood|Cheerful|Silent|Grumpy|Rushing
+Our song should be|Soft and slow|Dance beat|Old classic|Filmy drama
+The pet I’d choose|Dog|Cat|Fish|No pets
+On a rainy day I want|Chai and snacks|A nap|A walk in the rain|A film
+My superpower would be|Flying|Mind reading|Time travel|Invisibility
+My ideal anniversary|Candlelit dinner|A trip|Just us at home|A big party
+I spend too much on|Food|Clothes|Gadgets|Little things
+The chore I avoid|Dishes|Laundry|Cooking|Cleaning
+I’d rather receive|A long letter|A warm hug|Flowers|A surprise plan
+Stressed, I usually|Eat|Sleep|Scroll|Overthink
+My film pick|Romance|Comedy|Thriller|Action
+Growing old, I see us|Travelling|Gardening|With a big family|Still teasing each other`.split('\n').map(s=>s.split('|'));
+const W='say sorry first|fall asleep during a movie|forget an anniversary|cry at a sad film|get lost, even with a map|start a silly fight|plan a surprise|eat the last bite|take 100 selfies|say “five more minutes”|laugh at the wrong moment|spoil the ending|become famous|adopt a stray puppy|be late|burn the food|dance when nobody’s watching|send the first “I miss you”|keep a secret badly|win at a board game'.split('|');
+const M=['Tell each other your favourite memory together.','Give one honest compliment each.','Hold eye contact for 20 seconds without laughing.','Plan your next date in one minute.','Do your best impression of each other.','Say the moment you knew you liked them.','Hold hands and name three things you’re grateful for.','Hum a song that reminds you of them. They guess it.','Share one dream you haven’t told them yet.','Give a ten second hug.','Describe your partner in three words.','Promise one small thing for this week.'];
+const m=document.getElementById('m');
+let names=['',''],plan,r,score,first,seen={};
+try{seen=JSON.parse(localStorage.getItem('rmm-seen'))||{}}catch(e){}
+function draw(k,list,n){ // unseen cards first, so repeats wait until the pile runs out
+ const mix=a=>a.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
+ let old=seen[k]||[];const ids=list.map((_,i)=>i);let got=mix(ids.filter(i=>!old.includes(i))).slice(0,n);
+ if(got.length<n){got=got.concat(mix(ids.filter(i=>!got.includes(i))).slice(0,n-got.length));old=[]}
+ seen[k]=old.concat(got);try{localStorage.setItem('rmm-seen',JSON.stringify(seen))}catch(e){}
+ return got.map(i=>list[i])}
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function screen(html,buttons){m.innerHTML=(plan&&r<plan.length?`<div class="bar"><i style="width:${r/plan.length*100}%"></i></div>`:'')+`<div class="card">${html}</div>`;
+ buttons.forEach(([t,fn,cls])=>{const b=document.createElement('button');b.innerHTML=t;b.className=cls||'';b.onclick=fn;m.lastChild.appendChild(b)});scrollTo(0,0)}
+const who=i=>esc(names[(r+i)%2]);
+function home(){plan=null;screen(`<div class="big">💗</div><h1>Read My Mind</h1><p>A little game for two hearts and one phone.</p><input id="a" placeholder="Your name" aria-label="Your name" maxlength="14" value="${esc(names[0])}"><input id="b" placeholder="Your love’s name" aria-label="Partner’s name" maxlength="14" value="${esc(names[1])}">`,[['Begin our game',()=>{
+ names=[a.value.trim()||'Player 1',b.value.trim()||'Player 2'];
+ const g=draw('g',G,6),w=draw('w',W,4),x=draw('m',M,2);
+ plan=[['g',g[0]],['w',w[0]],['g',g[1]],['m',x[0]],['g',g[2]],['w',w[1]],['g',g[3]],['w',w[2]],['g',g[4]],['m',x[1]],['g',g[5]],['w',w[3]]];
+ r=score=0;turn()},'go']]);
+ var a=document.getElementById('a'),b=document.getElementById('b')}
+function turn(){const[t,d]=plan[r];
+ if(t==='m')return screen(`<div class="big">🌹</div><h1>A sweet moment</h1><h2>${d}</h2>`,[['Done 💕',next,'go']]);
+ screen(`<p>Round ${r+1} of ${plan.length} · 💞 ${score}</p><h1>${who(0)}’s turn</h1><p>${who(1)}, close your eyes!</p>`,[['I’m ready',()=>ask(0),'go']])}
+function ask(step){const[t,d]=plan[r];
+ const title=t==='g'?(step?`What did ${who(0)} choose?`:'Answer about yourself'):'Who is more likely to…';
+ const q=t==='g'?d[0]:d+'?',opts=t==='g'?d.slice(1):names.map(esc);
+ screen(`<p>${who(step)}, your secret pick</p><h1>${title}</h1><h2>${q}</h2>`,opts.map(o=>[o,()=>{if(step)result(o);else{first=o;
+  screen(`<div class="big">💌</div><h1>Pass it to ${who(1)}</h1><p>Your answer is sealed.</p>`,[['Open my turn',()=>ask(1),'go']])}}]))}
+function result(o){const ok=o===first;if(ok){score++;burst()}
+ screen(`<div class="big">${ok?'💞':'🙈'}</div><h1>${ok?'Two minds, one heart':'Ooh, a surprise'}</h1><p>${who(0)} picked <b>${first}</b><br>${who(1)} picked <b>${o}</b></p>${ok?'':'<p>Tell each other why.</p>'}`,[[r<plan.length-1?'Next':'See our love score',next,'go']])}
+function next(){r++;if(r<plan.length)return turn();
+ const p=Math.round(score/10*100);burst();
+ screen(`<div class="big">💖</div><h1>${p}% in sync</h1><p>${score} of 10 matches. ${p>=80?'You two are wonderfully tuned in.':p>=50?'Lovely, with a few secrets left to find.':'So much left to discover together.'}</p>`,[['Play again with new cards',home,'go']])}
+function heart(left,size,dur,delay,once){const h=document.createElement('span');h.className='heart';h.textContent='♥';h.style.cssText=`left:${left}%;font-size:${size}px;animation-duration:${dur}s;animation-delay:${delay}s`;
+ document.body.appendChild(h);if(once){h.style.opacity=.9;h.style.animationIterationCount=1;setTimeout(()=>h.remove(),(dur+delay)*1000)}}
+function burst(){for(let i=0;i<24;i++)heart(Math.random()*95,16+Math.random()*28,2+Math.random()*2,Math.random()*.6,true)}
+for(let i=0;i<14;i++)heart(Math.random()*95,14+Math.random()*26,9+Math.random()*10,-Math.random()*15);
+home();
+</script>
+</body>
+</html>

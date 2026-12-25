@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lotus Pond</title>
+<meta name="claude:search" content="A calm relaxation game for adults. Tap a pond to send ripples that open lotus flowers with soft chimes, with an optional slow breathing guide. No timer, score pressure or way to lose.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--water:#bfe0dc;--deep:#8fc3c4;--ink:#12383f;--pad:#4f8f72;--bud:#d9779a;--bloom:#fff4f7;--heart:#eeb84a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--water:#173b4a;--deep:#0b1f30;--ink:#e3f1ee;--pad:#2f6656;--bud:#b8648c;--bloom:#ffd9e6;--heart:#ffd36e;color-scheme:dark}}
+:root[data-theme="dark"]{--water:#173b4a;--deep:#0b1f30;--ink:#e3f1ee;--pad:#2f6656;--bud:#b8648c;--bloom:#ffd9e6;--heart:#ffd36e;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--deep);color:var(--ink);font:500 16px Quicksand,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{padding:14px 16px 8px;text-align:center}
+h1{margin:0;font-size:1.5rem}
+p{margin:4px 0 0;min-height:1.4em}
+main{flex:1;min-height:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
+button{font:700 .95rem Quicksand,system-ui,sans-serif;color:var(--ink);background:var(--water);border:2px solid var(--ink);border-radius:30px;padding:9px 16px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--ink);color:var(--deep)}
+</style>
+</head>
+<body>
+<header><h1>Lotus Pond</h1><p id="msg" aria-live="polite">Tap the water. There’s no hurry and no way to lose.</p></header>
+<main><canvas id="c" tabindex="0" aria-label="Pond. Tap, or press space, to make a ripple."></canvas></main>
+<nav>
+<button id="breathe" aria-pressed="false">Breathe with me</button>
+<button id="sound" aria-pressed="true">Sound</button>
+<button id="fresh">New pond</button>
+</nav>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),msg=document.getElementById('msg');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const notes=[261.6,293.7,329.6,392,440,523.3,587.3,659.3];
+let W,H,buds=[],rings=[],audio,soundOn=true,breathing=false,start=0,done=0,lastPhase='';
+function chime(f,v){
+  if(!soundOn)return;
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.04);g.gain.exponentialRampToValueAtTime(.001,t+2.2);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+2.3);
+  }catch(e){}
+}
+function fill(){
+  buds=[];done=0;rings=[];
+  const n=Math.max(8,Math.min(22,Math.round(W*H/18000)));
+  for(let i=0;i<n*30&&buds.length<n;i++){
+    const b={x:36+Math.random()*(W-72),y:36+Math.random()*(H-72),p:Math.random()*7,open:0,on:false,a:Math.random()*7,f:notes[Math.random()*8|0]};
+    if(buds.every(o=>Math.hypot(o.x-b.x,o.y-b.y)>60))buds.push(b);
+  }
+}
+function size(){
+  const r=c.getBoundingClientRect(),d=devicePixelRatio||1,ow=W,oh=H;
+  W=r.width;H=r.height;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  if(ow)buds.forEach(b=>{b.x*=W/ow;b.y*=H/oh});else fill();
+}
+function ripple(px,py,max){rings.push({x:px,y:py,r:0,max})}
+function tap(px,py){ripple(px,py,170);chime(196,.08)}
+c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect();tap(e.clientX-r.left,e.clientY-r.top)});
+c.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();const left=buds.filter(b=>!b.on),b=left[0];if(b)tap(b.x+30,b.y)}});
+function petals(n,len,wid,rot){
+  for(let i=0;i<n;i++){x.save();x.rotate(rot+i*6.283/n);x.beginPath();x.ellipse(len/2,0,len/2,wid,0,0,7);x.fill();x.restore()}
+}
+function draw(t){
+  const s=getComputedStyle(document.documentElement),col=k=>s.getPropertyValue(k);
+  const g=x.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,col('--water'));g.addColorStop(1,col('--deep'));x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.strokeStyle=col('--ink');x.lineWidth=2;
+  rings=rings.filter(q=>q.r<q.max);
+  for(const q of rings.slice()){
+    q.r+=1.6;x.globalAlpha=(1-q.r/q.max)*.6;x.beginPath();x.arc(q.x,q.y,q.r,0,7);x.stroke();
+    for(const b of buds)if(!b.on&&Math.abs(Math.hypot(b.x-q.x,b.y-q.y)-q.r)<8){
+      b.on=true;done++;chime(b.f,.12);ripple(b.x,b.y,110);
+      msg.textContent=done===buds.length?'The whole pond is in bloom. Rest here as long as you like.':done+' of '+buds.length+' flowers open';
+    }
+  }
+  x.globalAlpha=1;
+  for(const b of buds){
+    b.open+=((b.on?1:0)-b.open)*.03;
+    const y=b.y+(still?0:Math.sin(t/1400+b.p)*4),o=b.open;
+    x.save();x.translate(b.x,y);
+    x.fillStyle=col('--pad');x.beginPath();x.moveTo(0,0);x.arc(0,0,26,b.a+.35,b.a+6);x.fill();
+    x.fillStyle=col('--bud');petals(6,11+o*15,4+o*3,b.p);
+    x.fillStyle=col('--bloom');x.globalAlpha=o;petals(6,o*17,o*5,b.p+.52);x.globalAlpha=1;
+    x.fillStyle=col('--heart');x.beginPath();x.arc(0,0,3+o*3,0,7);x.fill();x.restore();
+  }
+  if(breathing){
+    const k=((t-start)/1000)%10,inhale=k<4,u=inhale?k/4:1-(k-4)/6,e=(1-Math.cos(u*Math.PI))/2;
+    const r=Math.min(W,H)*(.14+.22*e);
+    x.fillStyle=col('--bloom');x.globalAlpha=.22;x.beginPath();x.arc(W/2,H/2,r,0,7);x.fill();x.globalAlpha=1;x.beginPath();x.arc(W/2,H/2,r,0,7);x.stroke();
+    const ph=inhale?'Breathe in gently':'Breathe out slowly';
+    if(ph!==lastPhase){msg.textContent=lastPhase=ph}
+  }
+  requestAnimationFrame(draw);
+}
+const bb=document.getElementById('breathe'),sb=document.getElementById('sound');
+bb.onclick=()=>{breathing=!breathing;bb.setAttribute('aria-pressed',breathing);start=performance.now();lastPhase='';if(!breathing)msg.textContent='Tap the water whenever you like.'};
+sb.onclick=()=>{soundOn=!soundOn;sb.setAttribute('aria-pressed',soundOn)};
+document.getElementById('fresh').onclick=()=>{fill();msg.textContent='A fresh pond. Take your time.'};
+new ResizeObserver(size).observe(c);
+size();requestAnimationFrame(draw);
+</script>
+</body>
+</html>

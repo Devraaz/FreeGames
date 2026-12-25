@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiet Fishing</title>
+<meta name="claude:search" content="A relaxing fishing game for adults. Cast into an animated sunset lake, wait for the float to dip, tap to reel in and collect eight kinds of fish. Built-in rules, no timer pressure and no penalties.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fbefe6;--ink:#3b2b46;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#191426;--ink:#f6ebff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#191426;--ink:#f6ebff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px Quicksand,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:12px;min-height:2.6em}
+canvas{flex:1;min-height:0;width:100%;display:block;touch-action:manipulation;cursor:pointer}
+#bag{font-size:24px;letter-spacing:4px;padding:8px}
+nav{padding-bottom:10px}
+button{font:700 15px Quicksand,system-ui,sans-serif;color:var(--bg);background:var(--ink);border:0;border-radius:30px;padding:11px 20px;margin:0 4px;cursor:pointer;transition:transform .2s}
+button:active{transform:scale(.93)}
+dialog{width:min(80vw,340px);border:2px solid var(--ink);border-radius:22px;background:var(--bg);color:var(--ink);text-align:left}
+dialog::backdrop{background:rgba(20,10,35,.6)}
+dialog form{text-align:center}
+</style>
+</head>
+<body>
+<p id="msg" aria-live="polite">Press Cast to send your float out.</p>
+<canvas id="c" aria-label="Lake"></canvas>
+<div id="bag" aria-label="Fish collection">❔❔❔❔❔❔❔❔</div>
+<nav><button id="act">Cast</button><button id="help">How to play</button></nav>
+<dialog id="rules">
+<h2>How to play</h2>
+<ol><li>Press <b>Cast</b> or tap the lake.</li><li>Wait and watch the float. Small wobbles are only the water.</li><li>When it dips under and shows “!”, tap to reel in.</li><li>Collect all eight kinds of catch.</li></ol>
+<p>If one slips away, just cast again.</p>
+<form method="dialog"><button>Got it</button></form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d'),msg=$('msg'),act=$('act');
+const kinds=[['🐟','a silver fish'],['🐠','a striped beauty'],['🐡','a puffer'],['🦐','a little shrimp'],['🦀','a shy crab'],['🐙','a curious octopus'],['🐢','an old turtle'],['🌟','a fallen star']];
+let W=0,H=0,state='idle',since=0,wait=0,catchIdx=0,rings=[],audio,now=0;
+const got=new Set();
+function note(f,d=0){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+d;
+    o.frequency.value=f;g.gain.setValueAtTime(.001,audio.currentTime);g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+1.1);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.2);
+  }catch(e){}
+}
+function set(s,text,label){state=s;since=now;msg.textContent=text;act.textContent=label}
+function action(){
+  if(state==='idle'||state==='show'){wait=2500+Math.random()*4500;set('cast','The float is flying…','Reel in');note(330)}
+  else if(state==='wait')set('idle','Too soon, and that’s fine. Cast when ready.','Cast');
+  else if(state==='bite'){
+    const fresh=kinds.map((k,i)=>i).filter(i=>!got.has(i));
+    catchIdx=fresh.length&&Math.random()<.65?fresh[Math.random()*fresh.length|0]:Math.random()*8|0;
+    const isNew=!got.has(catchIdx);got.add(catchIdx);
+    $('bag').textContent=kinds.map((k,i)=>got.has(i)?k[0]:'❔').join('');
+    set('show',got.size===8&&isNew?'Your collection is complete. Beautiful.':'You caught '+kinds[catchIdx][1]+(isNew?', a new one!':'.'),'Cast');
+    ring();[523,659,784].forEach((f,i)=>note(f,i*.15));
+  }
+}
+act.onclick=c.onclick=action;
+$('help').onclick=()=>$('rules').showModal();
+const ring=()=>rings.push({t:now});
+const oval=(px,py,rx,ry,col)=>{x.fillStyle=col;x.beginPath();x.ellipse(px,py,rx,ry,0,0,7);x.fill()};
+function loop(t){
+  now=t;const h=H*.42,bx=W*.62,by=H*.7,age=t-since;
+  if(state==='cast'&&age>800){set('wait','Breathe slowly and watch the float.','Reel in');ring();note(220)}
+  else if(state==='wait'&&age>wait){set('bite','A bite! Tap now.','Reel in');ring();note(880);note(880,.15)}
+  else if(state==='bite'&&age>3500)set('idle','It swam off to play. Cast again.','Cast');
+  let g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#4b4a8f');g.addColorStop(.6,'#e0799a');g.addColorStop(1,'#ffcf8f');x.fillStyle=g;x.fillRect(0,0,W,h);
+  oval(W*.35,h-22,34,34,'#fff0c0');
+  for(const [base,amp,col] of [[h,48,'#7a5288'],[h,28,'#4f3a6b']]){x.fillStyle=col;x.beginPath();x.moveTo(0,base);for(let i=0;i<=W+20;i+=20)x.lineTo(i,base-amp*(.6+.4*Math.sin(i/(amp+20)+amp)));x.lineTo(W,base);x.fill()}
+  g=x.createLinearGradient(0,h,0,H);g.addColorStop(0,'#c46f91');g.addColorStop(1,'#1f2854');x.fillStyle=g;x.fillRect(0,h,W,H-h);
+  for(let i=0;i<34;i++){const y=h+8+(H-h)*i/36,w=12+i*1.6+Math.sin(t/500+i*2)*10;oval(W*.35+Math.sin(t/800+i)*9,y,w,1.6,'rgba(255,225,170,'+(.6-i*.014)+')')}
+  for(let i=0;i<14;i++)oval((i*131+t/90)%(W+60)-30,h+30+(i*67)%Math.max(1,H-h-40),16,1,'rgba(255,255,255,.14)');
+  // dock and rod
+  x.fillStyle='#2c1d33';x.fillRect(0,H*.86,W*.3,12);x.fillRect(W*.08,H*.86,9,H*.14);x.fillRect(W*.24,H*.86,9,H*.14);
+  oval(W*.13,H*.86-30,12,22,'#2c1d33');oval(W*.13,H*.86-60,10,10,'#2c1d33');
+  const tipx=W*.3,tipy=H*.6+(state==='bite'?Math.sin(t/40)*5:0);
+  x.strokeStyle='#2c1d33';x.lineWidth=4;x.beginPath();x.moveTo(W*.14,H*.86-35);x.quadraticCurveTo(W*.23,H*.66,tipx,tipy);x.stroke();
+  let fx=bx,fy=by+Math.sin(t/450)*3;
+  if(state==='cast'){const q=Math.min(1,age/800);fx=tipx+(bx-tipx)*q;fy=tipy+(by-tipy)*q-Math.sin(q*3.14)*120}
+  if(state==='bite')fy=by+10+Math.sin(t/70)*5;
+  if(state==='cast'||state==='wait'||state==='bite'){
+    x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=1;x.beginPath();x.moveTo(tipx,tipy);x.quadraticCurveTo((tipx+fx)/2,Math.max(tipy,fy)+20,fx,fy);x.stroke();
+    oval(fx,fy,8,state==='bite'?5:10,'#fff');oval(fx,fy-5,8,5,'#e8485c');
+    if(state==='bite'){x.font='700 40px Quicksand,sans-serif';x.textAlign='center';x.fillStyle='#fff';x.fillText('!',fx,fy-28-Math.abs(Math.sin(t/150))*10)}
+  }
+  rings=rings.filter(r=>t-r.t<1600);
+  for(const r of rings)for(let i=0;i<3;i++){const q=(t-r.t)/1600-i*.15;if(q>0){x.strokeStyle='rgba(255,255,255,'+(1-q)*.6+')';x.lineWidth=2;x.beginPath();x.ellipse(bx,by,q*90,q*28,0,0,7);x.stroke()}}
+  if(state==='show'){
+    const q=Math.min(1,age/900),px=bx+(W/2-bx)*q,py=by+(H*.4-by)*q-Math.sin(q*3.14)*90;
+    oval(px,py,52*q,52*q,'rgba(255,240,200,.35)');
+    x.save();x.translate(px,py);x.rotate((1-q)*6.28+Math.sin(t/300)*.12);x.font='56px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(kinds[catchIdx][0],0,0);x.restore();
+    for(let i=0;i<10;i++){const a=i*.628+t/900,r=62+Math.sin(t/200+i)*8;oval(px+Math.cos(a)*r*q,py+Math.sin(a)*r*q,3,3,'#fff3b0')}
+  }
+  for(let i=0;i<12;i++)oval((i*97+Math.sin(t/1400+i)*30)%W,h-20+(i*53)%90+Math.cos(t/900+i)*12,2.2,2.2,'rgba(255,240,150,'+(.5+.4*Math.sin(t/300+i))+')');
+  requestAnimationFrame(loop);
+}
+new ResizeObserver(()=>{const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}).observe(c);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

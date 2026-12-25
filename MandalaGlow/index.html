@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mandala Glow</title>
+<meta name="claude:search" content="A relaxing kaleidoscope drawing toy for adults. Drag a finger and each stroke is mirrored into a glowing mandala with shifting colours and soft chimes. It can also draw by itself to watch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f1eef8;--ink:#2a2350;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15122a;--ink:#edeaff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15122a;--ink:#edeaff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 15px Quicksand,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:12px}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
+canvas{width:min(96cqw,96cqh);aspect-ratio:1;border-radius:50%;background:#0c0a1d;touch-action:none;cursor:crosshair}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px}
+button{font:700 14px Quicksand,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 14px;cursor:pointer}
+</style>
+</head>
+<body>
+<p>Drag slowly inside the circle and watch it bloom.</p>
+<main><canvas id="c" width="1000" height="1000" aria-label="Mandala drawing circle"></canvas></main>
+<nav><button id="sym">8 petals</button><button id="auto">Draw for me</button><button id="clear">Clear</button><button id="sound">Sound on</button></nav>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+let petals=8,last=null,hue=190,auto=false,soundOn=true,audio,travel=0,t=0,prev=null;
+function note(){
+  if(!soundOn||!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime;
+  o.frequency.value=[262,294,330,392,440,523][Math.random()*6|0];
+  g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.05,n+.05);g.gain.exponentialRampToValueAtTime(.001,n+1.6);
+  o.connect(g).connect(audio.destination);o.start(n);o.stop(n+1.7);
+}
+const wake=()=>{try{audio=audio||new AudioContext();audio.resume()}catch(e){}};
+function stroke(a,b){
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  hue=(hue+len*.15)%360;travel+=len;if(travel>220){travel=0;note()}
+  x.save();x.translate(500,500);x.lineCap='round';x.globalCompositeOperation='lighter';
+  for(let i=0;i<petals;i++){
+    for(const m of [1,-1]){
+      x.save();x.rotate(i*6.2832/petals);x.scale(1,m);
+      for(const [w,al] of [[18,.05],[7,.14],[2,.8]]){
+        x.strokeStyle=`hsla(${hue},85%,65%,${al})`;x.lineWidth=w;
+        x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke();
+      }
+      x.restore();
+    }
+  }
+  x.restore();
+}
+const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)/r.width*1000-500,(e.clientY-r.top)/r.height*1000-500]};
+c.onpointerdown=e=>{wake();c.setPointerCapture(e.pointerId);last=at(e)};
+c.onpointermove=e=>{if(!last)return;const p=at(e);stroke(last,p);last=p};
+c.onpointerup=c.onpointercancel=()=>last=null;
+function loop(){
+  if(auto){
+    t+=.008;
+    const r=250+190*Math.sin(t*1.7)*Math.cos(t*.43),a=t*.9+Math.sin(t*.61)*2,p=[r*Math.cos(a),r*Math.sin(a)];
+    if(prev)stroke(prev,p);prev=p;
+  }
+  requestAnimationFrame(loop);
+}
+const clear=()=>{x.clearRect(0,0,1000,1000);prev=null};
+$('clear').onclick=clear;
+$('sym').onclick=e=>{petals={8:12,12:6,6:8}[petals];e.target.textContent=petals+' petals'};
+$('auto').onclick=e=>{wake();auto=!auto;prev=null;e.target.textContent=auto?'Stop drawing':'Draw for me'};
+$('sound').onclick=e=>{wake();soundOn=!soundOn;e.target.textContent=soundOn?'Sound on':'Sound off'};
+loop();
+</script>
+</body>
+</html>

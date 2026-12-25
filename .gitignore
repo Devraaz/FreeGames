@@ -1,0 +1,5 @@
+node_modules/
+make-banners.js
+update_games.js
+
+.env

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rain Song</title>
+<meta name="claude:search" content="A relaxing physics music toy for adults. Draw lines with a finger and falling drops of light bounce on them, playing soft notes. Shorter lines sound higher. Animated ripples, no goals or timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef0fb;--ink:#232a52;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1124;--ink:#e9ecff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1124;--ink:#e9ecff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 15px Outfit,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:12px}
+canvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:crosshair}
+nav{padding:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{font:700 14px Outfit,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 15px;cursor:pointer}
+</style>
+</head>
+<body>
+<p>Draw lines under the falling light. Short lines sing high, long lines sing low.</p>
+<canvas id="c" aria-label="Drawing area where drops bounce on your lines"></canvas>
+<nav><button id="undo">Undo line</button><button id="clear">Clear</button><button id="rain">More rain</button><button id="sound">Sound on</button></nav>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+const scale=[196,220,262,294,330,392,440,523,587,659,784];
+let W=0,H=0,lines=[],drops=[],rings=[],draft=null,clock=0,drip=1,soundOn=true,audio;
+const wake=()=>{try{audio=audio||new AudioContext();audio.resume()}catch(e){}};
+function note(f){
+  if(!soundOn||!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.09,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+1.4);
+  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.5);
+}
+function add(ax,ay,bx,by){
+  const len=Math.hypot(bx-ax,by-ay);if(len<20)return;
+  const i=Math.max(0,Math.min(scale.length-1,Math.round((1-(len-30)/270)*(scale.length-1))));
+  lines.push({ax,ay,bx,by,f:scale[i],hue:i*30,glow:0});if(lines.length>25)lines.shift();
+}
+const at=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+c.onpointerdown=e=>{wake();c.setPointerCapture(e.pointerId);const p=at(e);draft=[...p,...p]};
+c.onpointermove=e=>{if(draft)[draft[2],draft[3]]=at(e)};
+c.onpointerup=()=>{if(draft)add(...draft);draft=null};
+c.onpointercancel=()=>draft=null;
+$('undo').onclick=()=>lines.pop();
+$('clear').onclick=()=>lines=[];
+$('rain').onclick=e=>{drip=drip%3+1;e.target.textContent=drip===3?'Less rain':'More rain'};
+$('sound').onclick=e=>{wake();soundOn=!soundOn;e.target.textContent=soundOn?'Sound on':'Sound off'};
+function step(){
+  const every=[0,70,42,24][drip];
+  if(++clock%every===0){const k=(clock/every)%3;drops.push({x:W*[.25,.5,.75][k|0],y:-8,vx:0,vy:0,trail:[]})}
+  for(const d of drops){
+    d.vy+=.12;d.x+=d.vx;d.y+=d.vy;d.vy*=.995;
+    d.trail.push([d.x,d.y]);if(d.trail.length>12)d.trail.shift();
+    for(const l of lines){
+      const sx=l.bx-l.ax,sy=l.by-l.ay;
+      const t=Math.max(0,Math.min(1,((d.x-l.ax)*sx+(d.y-l.ay)*sy)/(sx*sx+sy*sy)));
+      const dx=d.x-l.ax-sx*t,dy=d.y-l.ay-sy*t,q=Math.hypot(dx,dy);
+      if(q>=8||!q)continue;
+      const nx=dx/q,ny=dy/q,vn=d.vx*nx+d.vy*ny;
+      d.x+=nx*(8-q);d.y+=ny*(8-q);
+      if(vn<0){
+        d.vx-=1.85*vn*nx;d.vy-=1.85*vn*ny;
+        if(vn<-1){note(l.f);l.glow=1;rings.push({x:d.x,y:d.y,r:4,hue:l.hue})}
+      }
+    }
+  }
+  drops=drops.filter(d=>d.y<H+20&&d.x>-20&&d.x<W+20).slice(-60);
+}
+let last=0,acc=0;
+function loop(now){
+  acc+=Math.min(50,now-last);last=now;
+  while(acc>16){step();acc-=16}
+  x.clearRect(0,0,W,H);
+  const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink');
+  for(const d of drops){
+    d.trail.forEach(([px,py],i)=>{x.globalAlpha=i/24;x.fillStyle=ink;x.beginPath();x.arc(px,py,i/3,0,7);x.fill()});
+    x.globalAlpha=1;x.beginPath();x.arc(d.x,d.y,6,0,7);x.fill();
+  }
+  x.lineCap='round';
+  for(const l of lines){
+    const col='hsl('+l.hue+',70%,58%)';
+    x.strokeStyle=col;x.shadowColor=col;x.shadowBlur=l.glow*25;x.lineWidth=5+l.glow*5;
+    x.beginPath();x.moveTo(l.ax,l.ay);x.lineTo(l.bx,l.by);x.stroke();l.glow*=.93;
+  }
+  x.shadowBlur=0;
+  rings=rings.filter(r=>r.r<45);
+  for(const r of rings){r.r+=1.2;x.globalAlpha=1-r.r/45;x.strokeStyle='hsl('+r.hue+',70%,58%)';x.lineWidth=2;x.beginPath();x.arc(r.x,r.y,r.r,0,7);x.stroke()}
+  x.globalAlpha=1;
+  if(draft){x.strokeStyle=ink;x.lineWidth=3;x.beginPath();x.moveTo(draft[0],draft[1]);x.lineTo(draft[2],draft[3]);x.stroke()}
+  requestAnimationFrame(loop);
+}
+new ResizeObserver(()=>{
+  const d=Math.min(devicePixelRatio||1,2),ow=W,oh=H;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  if(ow)lines.forEach(l=>{l.ax*=W/ow;l.bx*=W/ow;l.ay*=H/oh;l.by*=H/oh});
+  else{add(W*.1,H*.35,W*.4,H*.43);add(W*.62,H*.58,W*.9,H*.5);add(W*.35,H*.74,W*.65,H*.8)}
+}).observe(c);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

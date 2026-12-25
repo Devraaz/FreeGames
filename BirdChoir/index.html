@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bird Choir</title>
+<meta name="claude:search" content="A playful music learning game for adults. Eight singing birds teach the notes Do to Do on a music staff. Play freely, echo melodies by ear, or follow along to learn Twinkle Twinkle and Ode to Joy.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#e4f3fb;--ink:#213252;--card:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#131b30;--ink:#ecf1ff;--card:#202b47;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#131b30;--ink:#ecf1ff;--card:#202b47;color-scheme:dark}
+body{margin:0;padding:14px;background:var(--bg);color:var(--ink);font:500 15px Quicksand,system-ui,sans-serif;text-align:center}
+h1{margin:4px 0;font-size:1.5rem}
+p{min-height:2.8em;margin:8px 0}
+svg{width:100%;max-width:420px;background:var(--card);border-radius:18px}
+#birds{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 8px;max-width:420px;margin:18px auto}
+.b{background:none;border:0;border-bottom:4px solid var(--ink);color:var(--ink);font:700 14px Quicksand,system-ui,sans-serif;padding:14px 0 4px;cursor:pointer;touch-action:manipulation}
+.body{display:block;position:relative;width:50px;height:46px;margin:0 auto 4px;border-radius:50% 50% 45% 45%;background:var(--c);transition:transform .2s}
+.body::before{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#111;left:12px;top:13px;box-shadow:19px 0 #111}
+.body::after{content:"";position:absolute;left:18px;top:21px;border:7px solid transparent;border-top:10px solid #f29b25}
+.sing .body{transform:translateY(-10px) scale(1.15) rotate(-6deg)}
+.hint .body{animation:bob .7s infinite alternate;box-shadow:0 0 0 5px var(--ink)}
+@keyframes bob{to{transform:translateY(-8px)}}
+nav button{font:700 14px Quicksand,system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:30px;padding:10px 14px;margin:4px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Bird Choir</h1>
+<p id="msg" aria-live="polite">Tap a bird to hear its note, or choose a game below.</p>
+<svg viewBox="0 0 300 110" role="img" aria-label="Music staff showing the note">
+<g stroke="currentColor" id="staff"></g>
+<g id="note" opacity="0"><ellipse rx="10" ry="7" cx="150"/><line id="stem" x1="159" x2="159" stroke-width="2"/><line id="ledger" x1="133" x2="167" stroke="currentColor"/></g>
+<text id="name" x="245" y="62" fill="currentColor" font-size="22" font-weight="700"></text>
+</svg>
+<div id="birds"></div>
+<nav><button id="echo">Echo game</button><button id="twinkle">Learn Twinkle</button><button id="joy">Learn Ode to Joy</button></nav>
+<script>
+const $=id=>document.getElementById(id),msg=$('msg');
+const notes=[['Do','C',262],['Re','D',294],['Mi','E',330],['Fa','F',349],['Sol','G',392],['La','A',440],['Ti','B',494],['High Do','C',523]];
+const cols=['#ef7b7b','#f5a55a','#f3d25a','#8ccf74','#5cc7c0','#6ea8ea','#a98be0','#ee8fc4'];
+let mode='free',seq=[],pos=0,busy=false,run=0,audio;
+$('staff').innerHTML=[30,42,54,66,78].map(y=>`<line x1="20" x2="280" y1="${y}" y2="${y}" opacity=".5"/>`).join('');
+const birds=notes.map((n,i)=>{
+  const b=document.createElement('button');b.className='b';b.innerHTML=`<span class="body" style="--c:${cols[i]}"></span>${n[0]} · ${n[1]}`;
+  b.onclick=()=>press(i);$('birds').appendChild(b);return b;
+});
+function sing(i){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const t=audio.currentTime;
+    [1,2].forEach(h=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=notes[i][2]*h;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.14/h/h,t+.03);g.gain.exponentialRampToValueAtTime(.001,t+.9);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1)});
+  }catch(e){}
+  birds[i].classList.add('sing');setTimeout(()=>birds[i].classList.remove('sing'),260);
+  const y=90-i*6; // middle C sits one ledger line below the staff
+  $('note').setAttribute('opacity',1);$('note').setAttribute('fill',cols[i]);
+  $('note').querySelector('ellipse').setAttribute('cy',y);
+  const up=i<6,s=$('stem');s.setAttribute('stroke',cols[i]);s.setAttribute('x1',up?159:141);s.setAttribute('x2',up?159:141);s.setAttribute('y1',y);s.setAttribute('y2',up?y-32:y+32);
+  $('ledger').setAttribute('y1',90);$('ledger').setAttribute('y2',90);$('ledger').style.display=i?'none':'';
+  $('name').textContent=notes[i][1];
+}
+const hint=()=>birds.forEach((b,i)=>b.classList.toggle('hint',mode==='tune'&&seq[pos]===i));
+function play(){
+  const me=++run;busy=true;msg.textContent='Listen…';
+  seq.forEach((n,k)=>setTimeout(()=>{if(me===run)sing(n)},600+k*650));
+  setTimeout(()=>{if(me===run){busy=false;pos=0;msg.textContent='Your turn. Sing back '+seq.length+(seq.length===1?' note.':' notes.')}},600+seq.length*650);
+}
+const grow=()=>{seq.push(Math.random()*(seq.length<3?5:8)|0);play()};
+function press(i){
+  if(busy)return;
+  sing(i);
+  if(mode==='free'){msg.textContent=notes[i][0]+' is the note '+notes[i][1]+'.';return}
+  if(seq[pos]!==i){
+    if(mode==='echo'){msg.textContent='Nearly. Listen once more.';busy=true;const me=++run;setTimeout(()=>{if(me===run)play()},900)}
+    else msg.textContent='Try the glowing bird.';
+    return;
+  }
+  pos++;
+  if(mode==='tune'){
+    if(pos===seq.length){msg.textContent='You played it! Well done.';mode='free'}
+    else msg.textContent='Note '+pos+' of '+seq.length+'.';
+    hint();
+  }else if(pos===seq.length){msg.textContent='Lovely ear! Adding a note.';busy=true;const me=++run;setTimeout(()=>{if(me===run)grow()},800)}
+}
+function start(m,s){run++;mode=m;seq=s;pos=0;busy=false;hint()}
+$('echo').onclick=()=>{start('echo',[]);grow()};
+$('twinkle').onclick=()=>{start('tune',[0,0,4,4,5,5,4,3,3,2,2,1,1,0]);msg.textContent='Follow the glowing bird.'};
+$('joy').onclick=()=>{start('tune',[2,2,3,4,4,3,2,1,0,0,1,2,2,1,1]);msg.textContent='Follow the glowing bird.'};
+addEventListener('keydown',e=>{const i=+e.key-1;if(i>=0&&i<8)press(i)});
+</script>
+</body>
+</html>

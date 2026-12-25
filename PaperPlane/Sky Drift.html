@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sky Drift</title>
+<meta name="claude:search" content="A relaxing 3D flying game for adults on phone or computer. Guide a white seabird over a shimmering ocean and forested islands, gathering glowing lights as day turns to sunset and night. No crashing or timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--ui:#fffaf0;--ink:#1d2b4a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ui:#17203a;--ink:#eef1ff;color-scheme:dark}}
+:root[data-theme="dark"]{--ui:#17203a;--ink:#eef1ff;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--ui);color:var(--ink);font:600 15px Nunito,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#view{position:relative;height:100%;touch-action:none}
+canvas{display:block}
+#msg,button{background:var(--ui);color:var(--ink);border:0;border-radius:26px;padding:10px 16px;font:800 14px Nunito,system-ui,sans-serif}
+#msg{position:absolute;left:12px;right:12px;top:12px;text-align:center;margin:auto;width:fit-content;max-width:85%}
+#bar{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;gap:10px}
+button{min-height:46px;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="view">
+<div id="msg" aria-live="polite">Drag anywhere to glide toward the lights.</div>
+<div id="bar"><button id="sound">Sound on</button><button id="time">Change sky</button><button id="pace">Slower</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),view=$('view'),msg=$('msg');
+let soundOn=true,audio,count=0,mood=0,speed=12;
+function ctx(){audio=audio||new AudioContext();audio.resume();return audio}
+function chime(){
+  if(!soundOn)return;
+  try{
+    const a=ctx(),t=a.currentTime,f=[392,440,523,587,659,784][count%6];
+    [f,f*1.5].forEach((hz,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=hz;g.gain.setValueAtTime(i?.03:.1,t);g.gain.exponentialRampToValueAtTime(.001,t+2);o.connect(g).connect(a.destination);o.start(t);o.stop(t+2.1)});
+  }catch(e){}
+}
+$('sound').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'Sound on':'Sound off'};
+$('time').onclick=()=>mood++;
+$('pace').onclick=e=>{speed=speed>8?6:12;e.target.textContent=speed>8?'Slower':'Faster'};
+try{
+const V=THREE.Vector3,C=h=>new THREE.Color(h),rnd=(a,b)=>a+Math.random()*(b-a);
+// zenith, horizon, sun, sea, light strength, star opacity
+const moods=[[0x2f74c9,0xbfe0f2,0xfff4d6,0x0d5c78,1,0],[0x4a4f93,0xf6a878,0xffc068,0x274a66,.8,0],[0x040a22,0x2b3b6b,0xdfe8ff,0x07182f,.4,1]].map(m=>({c:m.slice(0,4).map(C),l:m[4],s:m[5]}));
+const U={top:{value:moods[0].c[0].clone()},hor:{value:moods[0].c[1].clone()},sun:{value:moods[0].c[2].clone()},sea:{value:moods[0].c[3].clone()},dir:{value:new V(.25,.22,-1).normalize()},time:{value:0},scroll:{value:0}};
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(U.hor.value,60,190);
+const cam=new THREE.PerspectiveCamera(62,1,.1,600);
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.75));view.prepend(ren.domElement);
+const skyFn='uniform vec3 top,hor,sun,dir;vec3 skyc(vec3 d){float h=max(d.y,0.);vec3 c=mix(hor,top,pow(h,.55));float s=max(dot(d,dir),0.);return c+sun*(pow(s,900.)*1.5+pow(s,12.)*.3);}';
+const sky=new THREE.Mesh(new THREE.SphereGeometry(400,32,16),new THREE.ShaderMaterial({uniforms:U,side:THREE.BackSide,depthWrite:false,
+vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:skyFn+'varying vec3 p;void main(){gl_FragColor=vec4(skyc(normalize(p)),1.);}'}));
+scene.add(sky);
+const water=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),new THREE.ShaderMaterial({uniforms:U,
+vertexShader:'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+fragmentShader:skyFn+`uniform vec3 sea;uniform float time,scroll;varying vec3 w;
+void main(){vec2 p=vec2(w.x,w.z-scroll),g=vec2(0.);float f=.18,a=.16;
+for(int i=0;i<7;i++){float n=float(i)*2.4;vec2 d=vec2(cos(n),sin(n));g+=d*a*cos(dot(d,p)*f+time*sqrt(f)*3.);f*=1.55;a*=.82;}
+float dist=length(w-cameraPosition);g/=1.+dist*.025;
+vec3 N=normalize(vec3(-g.x,1.,-g.y)),v=normalize(cameraPosition-w),r=reflect(-v,N);r.y=abs(r.y);
+float fr=.04+.96*pow(1.-max(dot(N,v),0.),4.);
+vec3 c=mix(sea,skyc(r),fr)+sun*pow(max(dot(r,dir),0.),120.);
+gl_FragColor=vec4(mix(c,hor,smoothstep(60.,190.,dist)),1.);}`}));
+scene.add(water);
+const hemi=new THREE.HemisphereLight(0xcfe6ff,0x4a4030,.7),lamp=new THREE.DirectionalLight(0xfff0d0,1);
+lamp.position.set(8,10,4);scene.add(hemi,lamp);
+const std=(color,o={})=>new THREE.MeshStandardMaterial(Object.assign({color,roughness:.9},o));
+
+const sp=[];for(let i=0;i<500;i++){const v=new V(rnd(-1,1),rnd(.08,1),rnd(-1,.3)).normalize().multiplyScalar(380);sp.push(v.x,v.y,v.z)}
+const starSky=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(sp,3)),new THREE.PointsMaterial({size:1.6,transparent:true,opacity:0,fog:false}));
+scene.add(starSky);
+
+const trunkG=new THREE.CylinderGeometry(.08,.12,.6,5),leafG=new THREE.ConeGeometry(.55,1.5,7),trunkM=std(0x6b4a2f),leafM=[std(0x2f6b3c),std(0x3f8048),std(0x24573a)];
+function island(){
+  const g=new THREE.Group(),geo=new THREE.PlaneGeometry(16,16,36,36).rotateX(-Math.PI/2),p=geo.attributes.position,col=[],seed=rnd(0,9),peak=rnd(2.5,5.5);
+  const height=(x,z)=>{const d=Math.hypot(x,z)/8;return Math.max(0,1-d*d)*peak*(.75+.25*Math.sin(x*.8+seed)*Math.cos(z*.7+seed)+.12*Math.sin(x*2.1+z*1.7))-.5};
+  for(let i=0;i<p.count;i++){
+    const h=height(p.getX(i),p.getZ(i));p.setY(i,h);
+    const c=C(h<.35?0xd9c28c:h<2.4?0x4f7d3a:h<3.8?0x776b58:0xa9a49a).offsetHSL(0,0,rnd(-.04,.04));col.push(c.r,c.g,c.b);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals();
+  g.add(new THREE.Mesh(geo,std(0xffffff,{vertexColors:true})));
+  for(let i=0;i<60;i++){
+    const x=rnd(-6,6),z=rnd(-6,6),h=height(x,z);if(h<.4||h>2.6)continue;
+    const a=new THREE.Mesh(trunkG,trunkM),b=new THREE.Mesh(leafG,leafM[i%3]),s=rnd(.6,1.2);
+    a.position.set(x,h+.3*s,z);b.position.set(x,h+1.15*s,z);a.scale.setScalar(s);b.scale.setScalar(s);g.add(a,b);
+  }
+  return g;
+}
+const things=[],add=(o,z,reset)=>{reset(o);o.position.z=z;scene.add(o);things.push({o,reset})};
+for(let i=0;i<10;i++)add(island(),-i*21,o=>{o.position.x=(Math.random()<.5?-1:1)*rnd(17,55);o.rotation.y=rnd(0,6);o.scale.setScalar(rnd(.8,1.5))});
+
+function soft(rgb){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba('+rgb+',1)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const sprite=(map,o={})=>new THREE.Sprite(new THREE.SpriteMaterial(Object.assign({map,transparent:true,depthWrite:false},o)));
+const puff=soft('255,255,255');
+for(let i=0;i<9;i++){
+  const g=new THREE.Group();
+  for(let j=0;j<9;j++){const s=sprite(puff,{opacity:.4});s.position.set(rnd(-7,7),rnd(-1,1.5),rnd(-2,2));s.scale.set(rnd(6,11),rnd(3,6),1);g.add(s)}
+  add(g,-i*22,o=>{o.position.x=rnd(-60,60);o.position.y=rnd(17,32)});
+}
+const glow=soft('255,200,80'),orbs=[];
+for(let i=0;i<8;i++){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(.3,16,12),new THREE.MeshBasicMaterial({color:0xfff1b0}));
+  const h=sprite(glow,{blending:THREE.AdditiveBlending});h.scale.set(3,3,1);o.add(h);orbs.push(o);
+  add(o,-25-i*22,q=>{q.position.x=rnd(-7,7);q.position.y=rnd(2.5,8);q.visible=true});
+}
+
+const bird=new THREE.Group(),white=std(0xf7f7f2,{side:THREE.DoubleSide,roughness:.6,emissive:0x222222});
+const ball=(r,sx,sy,sz,y,z,m=white)=>{const b=new THREE.Mesh(new THREE.SphereGeometry(r,20,14),m);b.scale.set(sx,sy,sz);b.position.set(0,y,z);bird.add(b)};
+ball(.4,.75,.7,2,0,0);ball(.22,1,1,1.1,.14,-.82);ball(.08,.8,.7,2.6,.1,-1.14,std(0xf0a020));ball(.3,1.1,.15,1.5,0,.95);
+function half(pts,m){const s=new THREE.Shape();pts.forEach((p,i)=>i?s.lineTo(...p):s.moveTo(...p));return new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(Math.PI/2),m)}
+const wings=[-1,1].map(d=>{
+  const inner=new THREE.Group(),outer=new THREE.Group();
+  inner.add(half([[0,-.35],[d*1.1,-.45],[d*1.1,.15],[0,.45]],white));
+  outer.add(half([[0,-.45],[d*.7,-.25],[d*1.4,.35],[d*.5,.2],[0,.15]],std(0xc9ced6,{side:THREE.DoubleSide})));
+  outer.position.x=d*1.1;inner.add(outer);inner.position.x=d*.2;bird.add(inner);return{inner,outer,d};
+});
+bird.position.set(0,5,0);scene.add(bird);
+
+let tx=0,ty=5,last=null;
+const clamp=()=>{tx=Math.max(-9,Math.min(9,tx));ty=Math.max(1.8,Math.min(10,ty))};
+view.addEventListener('pointerdown',e=>{if(e.target.tagName!=='BUTTON'){last=[e.clientX,e.clientY];view.setPointerCapture(e.pointerId)}});
+view.addEventListener('pointermove',e=>{if(!last)return;tx+=(e.clientX-last[0])/view.clientWidth*24;ty-=(e.clientY-last[1])/view.clientHeight*16;clamp();last=[e.clientX,e.clientY]});
+['pointerup','pointercancel'].forEach(n=>view.addEventListener(n,()=>last=null));
+addEventListener('keydown',e=>{const k={ArrowLeft:[-1.5,0],ArrowRight:[1.5,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(k){e.preventDefault();tx+=k[0];ty+=k[1];clamp()}});
+let back=9;
+new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;ren.setSize(w,h);cam.aspect=w/h;back=w<h?12:8.5;cam.updateProjectionMatrix()}).observe(view);
+const clock=new THREE.Clock();
+ren.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,p=bird.position,m=moods[mood%3],k=dt*.8;
+  U.time.value=t;U.scroll.value+=dt*speed;
+  ['top','hor','sun','sea'].forEach((n,i)=>U[n].value.lerp(m.c[i],k));
+  lamp.intensity+=(m.l-lamp.intensity)*k;hemi.intensity=lamp.intensity*.7;lamp.color.copy(U.sun.value);
+  starSky.material.opacity+=(m.s-starSky.material.opacity)*k;
+  const dx=tx-p.x,dy=ty-p.y;p.x+=dx*dt*2.2;p.y+=dy*dt*2.2;
+  bird.rotation.set(dy*.08,-dx*.04,-dx*.1);
+  const flap=Math.sin(t*5)*(.6+.4*Math.sin(t*.7));
+  wings.forEach(w=>{w.inner.rotation.z=w.d*flap*.4;w.outer.rotation.z=w.d*Math.sin(t*5-.9)*.35});
+  cam.position.set(p.x*.7,p.y+2.2,back);cam.lookAt(p.x*.8,p.y,-10);
+  for(const {o,reset} of things){o.position.z+=dt*speed;if(o.position.z>30){reset(o);o.position.z-=210}}
+  for(const o of orbs){
+    o.children[0].scale.setScalar(3+Math.sin(t*3+o.position.x)*.4);
+    if(o.visible&&o.position.distanceTo(p)<2){
+      o.visible=false;chime();count++;
+      if(count%8===0)mood++;
+      msg.textContent=count+(count===1?' light gathered':' lights gathered');
+    }
+  }
+  ren.render(scene,cam);
+});
+}catch(e){msg.textContent='The 3D view couldn’t start. Try reloading, or another browser.'}
+</script>
+</body>
+</html>

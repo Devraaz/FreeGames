@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sunbeam Garden</title>
+<meta name="claude:search" content="A calming mirror puzzle for adults. Tap mirrors to turn them and guide a beam of sunlight to a flower so it blooms. Animated light, soft chimes, built-in rules, endless levels and no timer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef3e8;--ink:#23402f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101c17;--ink:#e6f4ea;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101c17;--ink:#e6f4ea;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px Quicksand,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;text-align:center}
+p{margin:12px;min-height:1.4em}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
+canvas{width:min(96cqw,96cqh);aspect-ratio:1;border-radius:20px;touch-action:manipulation;cursor:pointer}
+nav{padding:12px}
+button{font:700 15px Quicksand,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:30px;padding:10px 18px;margin:0 4px;cursor:pointer}
+dialog{width:min(80vw,360px);border:2px solid var(--ink);border-radius:22px;background:var(--bg);color:var(--ink);text-align:left}
+dialog::backdrop{background:rgba(5,20,12,.65)}
+dialog li{margin:8px 0}
+dialog form{text-align:center}
+body{background:radial-gradient(circle at 50% 0,rgba(255,205,100,.22),transparent 60%),var(--bg)}
+canvas{box-shadow:0 18px 45px rgba(5,40,25,.35)}
+canvas.enter{animation:enter .7s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes enter{from{opacity:0;transform:scale(.9) translateY(24px)}}
+p{transition:opacity .3s}
+button{border:0;background:var(--ink);color:var(--bg);box-shadow:0 6px 16px rgba(0,0,0,.2);transition:transform .2s}
+button:hover{transform:translateY(-2px)}button:active{transform:scale(.94)}
+dialog[open]{animation:enter .35s ease-out}
+@media (prefers-reduced-motion:reduce){canvas.enter,dialog[open]{animation:none}}
+</style>
+</head>
+<body>
+<p id="msg" aria-live="polite">Turn the mirrors to lead the light to the flower.</p>
+<main><canvas id="c" width="600" height="600" aria-label="Mirror puzzle"></canvas></main>
+<nav><button id="skip">New puzzle</button><button id="help">How to play</button></nav>
+<dialog id="rules">
+<h2>How to play</h2>
+<ol>
+<li>Sunlight enters from the sun on the left edge.</li>
+<li>Tap a mirror to flip its angle. The light bounces off it in a new direction.</li>
+<li>Guide the light to the flower bud to make it bloom.</li>
+<li>Some mirrors are extras you won’t need.</li>
+</ol>
+<p>Tip: work backwards from the flower to see where the light must arrive.</p>
+<form method="dialog"><button>Got it</button></form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d'),msg=$('msg'),N=6,S=100;
+let level=1,mirrors,start,flower,won=0,bloom=0,audio;
+function note(f,d=0){
+  try{
+    audio=audio||new AudioContext();audio.resume();
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+d;
+    o.frequency.value=f;g.gain.setValueAtTime(.001,audio.currentTime);g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.3);
+  }catch(e){}
+}
+// mirror 0 is "/", mirror 1 is "\"
+const bounce=(m,dx,dy)=>m?[dy,dx]:[-dy,-dx];
+function trace(){
+  let cx=0,cy=start,dx=1,dy=0,hit=false;
+  const pts=[[0,cy*S+50]];
+  for(let i=0;i<80;i++){
+    pts.push([cx*S+50,cy*S+50]);
+    const k=cy*N+cx;
+    if(k===flower){hit=true;break}
+    if(k in mirrors)[dx,dy]=bounce(mirrors[k],dx,dy);
+    cx+=dx;cy+=dy;
+    if(cx<0||cy<0||cx>=N||cy>=N){pts.push([cx*S+50,cy*S+50]);break}
+  }
+  return{pts,hit};
+}
+// build the solution path first, so every puzzle can be solved
+function build(){
+  const need=Math.min(7,3+(level/2|0));
+  let used;
+  for(let tries=0;tries<3000;tries++){
+    start=Math.random()*N|0;mirrors={};
+    let cx=0,cy=start,dx=1,dy=0,turns=0,since=0;
+    const seen=used=new Set();
+    while(cx>=0&&cy>=0&&cx<N&&cy<N&&!seen.has(cy*N+cx)){
+      const k=cy*N+cx;seen.add(k);
+      if(turns===need&&since>0){flower=k;break}
+      if(turns<need&&Math.random()<.45){
+        const m=Math.random()*2|0;mirrors[k]=m;[dx,dy]=bounce(m,dx,dy);turns++;since=0;
+      }else since++;
+      flower=-1;cx+=dx;cy+=dy;
+    }
+    if(flower>=0&&turns===need&&seen.has(flower))break;
+  }
+  const path=Object.keys(mirrors);
+  for(let added=0,i=0;added<3&&i<50;i++){
+    const k=Math.random()*N*N|0;
+    if(!used.has(k)){mirrors[k]=Math.random()*2|0;added++}
+  }
+  for(let i=0;i<50&&(i===0||trace().hit);i++)path.forEach(k=>mirrors[k]=Math.random()*2|0);
+  won=bloom=shown=0;prev=[];born=performance.now();
+  for(const k in angle)delete angle[k];
+  c.classList.remove('enter');void c.offsetWidth;c.classList.add('enter');
+}
+let shown=0,prev=[],born=0,pulses=[];
+c.onpointerdown=e=>{
+  if(won)return;
+  const r=c.getBoundingClientRect(),k=((e.clientY-r.top)/r.height*N|0)*N+((e.clientX-r.left)/r.width*N|0);
+  if(!(k in mirrors))return;
+  mirrors[k]^=1;pulses.push({k,t:performance.now()});note(330+Math.random()*80);
+  if(trace().hit){
+    won=1;msg.textContent='The flower is blooming. Breathe in the sunshine.';$('skip').textContent='Next puzzle';
+    [523,659,784,1047].forEach((f,i)=>note(f,i*.2));
+  }
+};
+$('skip').onclick=e=>{if(won)level++;e.target.textContent='New puzzle';msg.textContent='Garden '+level+'. Take your time.';build()};
+$('help').onclick=()=>$('rules').showModal();
+const oval=(px,py,rx,ry,a,col)=>{x.fillStyle=col;x.beginPath();x.ellipse(px,py,rx,ry,a,0,7);x.fill()};
+const angle={},vel={};
+function box(px,py,w,r,col){x.fillStyle=col;x.beginPath();x.moveTo(px+r,py);x.arcTo(px+w,py,px+w,py+w,r);x.arcTo(px+w,py+w,px,py+w,r);x.arcTo(px,py+w,px,py,r);x.arcTo(px,py,px+w,py,r);x.fill()}
+const pop=(t,d)=>{const q=Math.max(0,Math.min(1,(t-born-d)/500))-1;return Math.max(0,1+2.7*q*q*q+1.7*q*q)};
+function loop(t){
+  const bg=x.createLinearGradient(0,0,600,600);bg.addColorStop(0,'#2b6a4e');bg.addColorStop(1,'#0f2b2b');x.fillStyle=bg;x.fillRect(0,0,600,600);
+  for(let i=0;i<N*N;i++){const q=pop(t,(i%N+(i/N|0))*45),w=92*q;box(i%N*S+50-w/2,(i/N|0)*S+50-w/2,w,20*q,'rgba(255,255,255,'+((i%N+(i/N|0))%2?.075:.045)+')')}
+  // the beam flows out from the first point that changed
+  const {pts}=trace(),lens=pts.slice(1).map((p,i)=>Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]));
+  let same=0,len=0;while(same<lens.length&&prev[same+1]&&String(prev[same+1])===String(pts[same+1]))len+=lens[same++];
+  if(String(prev)!==String(pts)){shown=Math.min(shown,len);prev=pts}
+  const total=lens.reduce((a,b)=>a+b,0);
+  if(t-born>600)shown=Math.min(total,shown+16);
+  x.lineJoin=x.lineCap='round';
+  if(shown>0){
+    x.globalCompositeOperation='lighter';
+    x.setLineDash([shown,9999]);
+    for(const [w,al] of [[34,.07],[18,.16],[8,.5],[3,.95]]){
+      x.strokeStyle='rgba(255,214,110,'+al+')';x.lineWidth=w+(w>8?Math.sin(t/350)*3:0);x.beginPath();pts.forEach(p=>x.lineTo(...p));x.stroke();
+    }
+    x.setLineDash([]);
+    let d=(t/6)%70;
+    for(;d<shown;d+=70){let r=d,i=0;while(r>lens[i])r-=lens[i++];const f=r/lens[i];oval(pts[i][0]+(pts[i+1][0]-pts[i][0])*f,pts[i][1]+(pts[i+1][1]-pts[i][1])*f,4,4,0,'#fff8d0')}
+    x.globalCompositeOperation='source-over';
+  }
+  for(const k in mirrors){
+    const goal=mirrors[k]?.785:-.785;
+    if(angle[k]===undefined){angle[k]=goal-2;vel[k]=0}
+    vel[k]=(vel[k]+(goal-angle[k])*.12)*.76;angle[k]+=vel[k];
+    const px=k%N*S+50,py=(k/N|0)*S+50,q=pop(t,200+(k%N)*60);
+    oval(px+4,py+7,36*q,36*q,0,'rgba(0,15,10,.35)');oval(px,py,36*q,36*q,0,'rgba(210,245,255,.16)');
+    oval(px,py,40*q,7*q,angle[k],'#8fd3ee');oval(px,py,34*q,3*q,angle[k],'#fff');
+  }
+  pulses=pulses.filter(p=>t-p.t<600);
+  for(const p of pulses){const q=(t-p.t)/600;x.strokeStyle='rgba(255,255,255,'+(1-q)+')';x.lineWidth=3;x.beginPath();x.arc(p.k%N*S+50,(p.k/N|0)*S+50,36+q*40,0,7);x.stroke()}
+  const sy=start*S+50;
+  x.save();x.translate(10,sy);x.rotate(t/2500);for(let i=0;i<10;i++)oval(Math.cos(i*.628)*36,Math.sin(i*.628)*36,10,3,i*.628,'#ffc94d');x.restore();
+  oval(10,sy,26+Math.sin(t/400)*2,26+Math.sin(t/400)*2,0,'#ffe07a');
+  const arrived=won&&shown>=total;
+  bloom+=((arrived?1:0)-bloom)*.035;
+  const fx=flower%N*S+50,fy=(flower/N|0)*S+50,sway=Math.sin(t/700)*.12;
+  for(const [n,L,col,off] of [[9,34,'#e9679f',0],[7,26,'#f79ac2',.4],[5,17,'#ffd0e2',.8]])
+    for(let i=0;i<n;i++){const a=i*6.283/n+off+sway+bloom*2,l=L*(.4+bloom*.75);oval(fx+Math.cos(a)*l*.7,fy+Math.sin(a)*l*.7,l*.75,l*.3+bloom*3,a,col)}
+  oval(fx,fy,7+bloom*5,7+bloom*5,0,'#ffe27a');
+  if(bloom>.05){
+    x.globalAlpha=Math.min(1,bloom);
+    for(let i=0;i<40;i++){const q=(t/2400+i*.137)%1,a=i*2.4+q*2;oval(fx+Math.cos(a)*q*260,fy+Math.sin(a)*q*260+q*q*60,7*(1-q),4*(1-q),a*3,i%2?'#ffc1da':'#fff0a8')}
+    x.globalAlpha=1;
+  }
+  for(let i=0;i<22;i++)oval((i*137+Math.sin(t/1800+i)*30)%600,600-((t/45+i*83)%620),2,2,0,'rgba(255,240,170,'+(.25+.2*Math.sin(t/300+i))+')');
+  requestAnimationFrame(loop);
+}
+build();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
